@@ -113,7 +113,7 @@ ipcMain.handle('pick-audio', async () => {
     title: '選擇聲音檔案',
     properties: ['openFile'],
     filters: [
-      { name: '聲音檔', extensions: ['mp3', 'aac', 'wav', 'm4a', 'flac', 'ogg'] },
+      { name: '聲音檔', extensions: ['mp3', 'aac', 'wav', 'm4a', 'flac', 'ogg', 'opus', 'webm'] },
       { name: '所有檔案', extensions: ['*'] },
     ],
   });
@@ -132,13 +132,18 @@ ipcMain.handle('merge', async (_evt, { video, audio }) => {
     return { ok: false, error: '請先選擇影像檔與聲音檔。' };
   }
 
-  const ext = path.extname(video) || '.mp4';
+  const ext = (path.extname(video) || '.mp4').toLowerCase();
   const tmpOut = path.join(
     os.tmpdir(),
     `merged_${Date.now()}${ext}`
   );
 
-  // -map 0:v 取影像的視訊軌;-map 1:a 取 mp3 的音軌;視訊直接複製不重新編碼
+  // 依輸出容器選擇音訊編碼:
+  //   webm 容器只支援 Opus/Vorbis,不吃 AAC → 用 libopus
+  //   其他容器(mp4/mov/mkv/avi…)用 aac
+  const audioCodec = ext === '.webm' ? 'libopus' : 'aac';
+
+  // -map 0:v 取影像的視訊軌;-map 1:a 取聲音檔的音軌;視訊直接複製不重新編碼
   const args = [
     '-y',
     '-i', video,
@@ -146,7 +151,7 @@ ipcMain.handle('merge', async (_evt, { video, audio }) => {
     '-map', '0:v:0',
     '-map', '1:a:0',
     '-c:v', 'copy',
-    '-c:a', 'aac',
+    '-c:a', audioCodec,
     '-shortest',
     tmpOut,
   ];
@@ -183,7 +188,7 @@ ipcMain.handle('save-as', async (_evt, { tmpPath, suggestName }) => {
   const res = await dialog.showSaveDialog(mainWindow, {
     title: '儲存合併後的檔案',
     defaultPath: suggestName || 'merged.mp4',
-    filters: [{ name: '影像檔', extensions: ['mp4', 'mov', 'mkv'] }],
+    filters: [{ name: '影像檔', extensions: ['mp4', 'mov', 'mkv', 'webm'] }],
   });
   if (res.canceled || !res.filePath) return { canceled: true };
 
