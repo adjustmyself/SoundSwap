@@ -37,6 +37,33 @@ function resolveFfmpeg(folder) {
   return null;
 }
 
+// ffprobe 與 ffmpeg 放在同一資料夾,用來偵測影像的視訊編碼
+function resolveFfprobe(ffmpegPath) {
+  if (!ffmpegPath) return null;
+  const exe = process.platform === 'win32' ? 'ffprobe.exe' : 'ffprobe';
+  const p = path.join(path.dirname(ffmpegPath), exe);
+  return fs.existsSync(p) ? p : null;
+}
+
+// 偵測影像檔第一條視訊軌的編碼名稱(例如 h264、vp9)。偵測不到回傳 null
+function probeVideoCodec(ffprobePath, video) {
+  return new Promise((resolve) => {
+    if (!ffprobePath) return resolve(null);
+    const args = [
+      '-v', 'error',
+      '-select_streams', 'v:0',
+      '-show_entries', 'stream=codec_name',
+      '-of', 'default=nw=1:nk=1',
+      video,
+    ];
+    let out = '';
+    const p = spawn(ffprobePath, args);
+    p.stdout.on('data', (d) => (out += d.toString()));
+    p.on('error', () => resolve(null));
+    p.on('close', () => resolve(out.trim().split(/\s+/)[0] || null));
+  });
+}
+
 let mainWindow;
 
 function createWindow() {
@@ -121,8 +148,9 @@ ipcMain.handle('pick-audio', async () => {
   return { canceled: false, filePath: res.filePaths[0] };
 });
 
-// 執行合併:把影像的聲音換成 mp3,先輸出到暫存檔
-ipcMain.handle('merge', async (_evt, { video, audio }) => {
+// 執行合併:把影像的聲音換成選定的音檔,先輸出到暫存檔
+// outputFormat: 'keep' 維持原格式(複製視訊,秒速無損) / 'mp4' 強制輸出 MP4(必要時重新編碼)
+ipcMain.handle('merge', async (_evt, { video, audio, outputFormat }) => {
   const cfg = loadConfig();
   const ffmpegPath = resolveFfmpeg(cfg.ffmpegFolder);
   if (!ffmpegPath) {
@@ -132,25 +160,43 @@ ipcMain.handle('merge', async (_evt, { video, audio }) => {
     return { ok: false, error: '請先選擇影像檔與聲音檔。' };
   }
 
-  const ext = (path.extname(video) || '.mp4').toLowerCase();
+  const srcExt = (path.extname(video) || '.mp4').toLowerCase();
+  const forceMp4 = outputFormat === 'mp4';
+  const ext = forceMp4 ? '.mp4' : srcExt;
   const tmpOut = path.join(
     os.tmpdir(),
     `merged_${Date.now()}${ext}`
   );
 
-  // 依輸出容器選擇音訊編碼:
-  //   webm 容器只支援 Opus/Vorbis,不吃 AAC → 用 libopus
-  //   其他容器(mp4/mov/mkv/avi…)用 aac
-  const audioCodec = ext === '.webm' ? 'libopus' : 'aac';
+  let videoArgs;
+  let audioCodec;
+  let reencoded = false;
 
-  // -map 0:v 取影像的視訊軌;-map 1:a 取聲音檔的音軌;視訊直接複製不重新編碼
+  if (forceMp4) {
+    // MP4 用 AAC 音訊;視訊若已是 H.264 就直接複製,否則重新編碼成 H.264
+    audioCodec = 'aac';
+    const codec = await probeVideoCodec(resolveFfprobe(ffmpegPath), video);
+    if (codec === 'h264') {
+      videoArgs = ['-c:v', 'copy'];
+    } else {
+      // 來源不是 H.264(或偵測不到)→ 重新編碼,確保 mp4 通用相容
+      reencoded = true;
+      videoArgs = ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p'];
+    }
+  } else {
+    // 維持原容器:webm 只吃 Opus/Vorbis,其他容器用 aac;視訊一律複製不重編
+    audioCodec = ext === '.webm' ? 'libopus' : 'aac';
+    videoArgs = ['-c:v', 'copy'];
+  }
+
+  // -map 0:v 取影像的視訊軌;-map 1:a 取聲音檔的音軌
   const args = [
     '-y',
     '-i', video,
     '-i', audio,
     '-map', '0:v:0',
     '-map', '1:a:0',
-    '-c:v', 'copy',
+    ...videoArgs,
     '-c:a', audioCodec,
     '-shortest',
     tmpOut,
@@ -172,7 +218,7 @@ ipcMain.handle('merge', async (_evt, { video, audio }) => {
 
     proc.on('close', (code) => {
       if (code === 0 && fs.existsSync(tmpOut)) {
-        resolve({ ok: true, tmpPath: tmpOut });
+        resolve({ ok: true, tmpPath: tmpOut, ext, reencoded });
       } else {
         resolve({ ok: false, error: 'ffmpeg 執行失敗 (code ' + code + ')\n' + stderr.slice(-1500) });
       }
