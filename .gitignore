@@ -1,0 +1,15 @@
+# 相依套件(用 npm install 還原)
+node_modules/
+
+# 打包輸出(用 npm run package 產生)
+dist/
+
+# 記錄檔
+npm-debug.log*
+*.log
+
+# 系統/編輯器
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SoundSwap 影音合併工具</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: "Microsoft JhengHei", "Segoe UI", system-ui, sans-serif;
+      margin: 0;
+      padding: 24px;
+      background: #1e1e2e;
+      color: #e4e4ef;
+    }
+    h1 { font-size: 20px; margin: 0 0 4px; }
+    .sub { color: #9a9ab0; font-size: 13px; margin-bottom: 20px; }
+    .card {
+      background: #282838;
+      border: 1px solid #3a3a4e;
+      border-radius: 10px;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+    .label { font-size: 13px; color: #b8b8cc; margin-bottom: 8px; display: flex; align-items: center; gap: 8px; }
+    .badge { font-size: 11px; padding: 2px 8px; border-radius: 20px; }
+    .badge.ok { background: #1f4d33; color: #6ee7a0; }
+    .badge.bad { background: #4d1f27; color: #ff8a9a; }
+    .row { display: flex; gap: 10px; align-items: center; }
+    .path {
+      flex: 1;
+      background: #1a1a28;
+      border: 1px solid #3a3a4e;
+      border-radius: 6px;
+      padding: 8px 10px;
+      font-size: 12px;
+      color: #c8c8dc;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-height: 34px;
+      line-height: 18px;
+    }
+    .path.empty { color: #6a6a80; font-style: italic; }
+    button {
+      background: #4c4cff;
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      padding: 8px 16px;
+      font-size: 13px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background .15s;
+    }
+    button:hover { background: #6363ff; }
+    button.ghost { background: #3a3a4e; }
+    button.ghost:hover { background: #45455c; }
+    button:disabled { background: #35354a; color: #77778c; cursor: not-allowed; }
+    #mergeBtn {
+      width: 100%;
+      padding: 12px;
+      font-size: 15px;
+      font-weight: 600;
+      background: #2ea043;
+      margin-top: 4px;
+    }
+    #mergeBtn:hover:not(:disabled) { background: #38c256; }
+    #saveBtn { background: #ff9f1c; }
+    #saveBtn:hover { background: #ffb347; }
+    .status {
+      margin-top: 12px;
+      font-size: 13px;
+      min-height: 20px;
+      color: #9a9ab0;
+    }
+    .status.err { color: #ff8a9a; white-space: pre-wrap; font-size: 12px; }
+    .status.ok { color: #6ee7a0; }
+    pre#log {
+      background: #12121c;
+      border: 1px solid #2a2a3a;
+      border-radius: 6px;
+      padding: 10px;
+      font-size: 11px;
+      color: #7a7a95;
+      max-height: 120px;
+      overflow-y: auto;
+      margin: 10px 0 0;
+      white-space: pre-wrap;
+      display: none;
+    }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <h1>🎬 SoundSwap</h1>
+  <div class="sub">將影像檔的聲音替換成指定的聲音檔(使用 ffmpeg)</div>
+
+  <div class="card">
+    <div class="label">
+      ffmpeg 資料夾位置
+      <span id="ffmpegBadge" class="badge bad">未設定</span>
+    </div>
+    <div class="row">
+      <div id="ffmpegPath" class="path empty">尚未選擇 ffmpeg 資料夾</div>
+      <button id="ffmpegBtn" class="ghost">選擇資料夾</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="label">影像檔案(取用畫面)</div>
+    <div class="row">
+      <div id="videoPath" class="path empty">尚未選擇影像檔</div>
+      <button id="videoBtn" class="ghost">選擇影像</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="label">聲音檔案(取用聲音)</div>
+    <div class="row">
+      <div id="audioPath" class="path empty">尚未選擇聲音檔</div>
+      <button id="audioBtn" class="ghost">選擇聲音</button>
+    </div>
+  </div>
+
+  <button id="mergeBtn" disabled>合併</button>
+  <button id="saveBtn" class="hidden" style="width:100%;padding:12px;font-size:15px;font-weight:600;margin-top:10px;">
+    儲存合併後的檔案…
+  </button>
+
+  <div id="status" class="status"></div>
+  <pre id="log"></pre>
+
+  <script src="renderer.js"></script>
+</body>
+</html>
